@@ -8,7 +8,8 @@ from app.errors import Conflict, InvalidInput, NotFound
 
 PDF = b"%PDF-1.4 conteudo"
 DATA = {
-    "pages": [{"text": "Um. Dois.", "first": 0, "last": 1}, {"text": "Três.", "first": 2, "last": 2}],
+    "pages": [{"text": "Um. Dois.", "first": 0, "last": 1, "images": []},
+              {"text": "Três.", "first": 2, "last": 2, "images": []}],
     "chunks": [{"page": 0, "start": 0, "end": 3, "text": "Um."}, {"page": 0, "start": 4, "end": 9, "text": "Dois."},
                {"page": 1, "start": 0, "end": 5, "text": "Três."}],
 }
@@ -53,7 +54,7 @@ def service(repo, reader, publish, extracted):
             raise ValueError("pdf corrompido")
         return json.loads(json.dumps(DATA))
 
-    return DocumentService(repo, reader, extractor, publish)
+    return DocumentService(repo, reader, extractor, publish, lambda path, page, box: f"{page}:{box}".encode())
 
 
 def ready_doc(service, content=PDF):
@@ -158,10 +159,37 @@ def test_page(service, reader, repo):
         "page": 0, "text": "Um. Dois.",
         "chunks": [{"id": 0, "start": 0, "end": 3}, {"id": 1, "start": 4, "end": 9}],
         "ready": [1],
+        "images": [],
     }
     for n in (-1, 2):
         with pytest.raises(NotFound):
             service.page(doc_id, n)
+
+
+def test_images_of_textless_pages_follow_into_the_next_page(service, repo):
+    doc_id = ready_doc(service)
+    image = {"box": [1, 2, 3, 4], "width": 0.5, "at": 0}
+    repo.write_chunks(doc_id, {"chunks": DATA["chunks"][:1], "pages": [
+        {"text": "", "first": 0, "last": -1, "images": [image]},
+        {"text": "Um.", "first": 0, "last": 0, "images": [{**image, "at": 3}]},
+    ]})
+    url = f"/api/docs/{doc_id}/pages"
+    assert [(i["src"], i["at"]) for i in service.page(doc_id, 1)["images"]] == [
+        (f"{url}/0/images/0", 0), (f"{url}/1/images/0", 3)]
+    assert len(service.page(doc_id, 0)["images"]) == 1
+    assert service.image(doc_id, 1, 0) == b"1:[1, 2, 3, 4]"
+    for n, k in ((1, 1), (1, -1), (5, 0)):
+        with pytest.raises(NotFound):
+            service.image(doc_id, n, k)
+
+
+def test_old_documents_gain_images_keeping_their_text(service, repo, extracted):
+    doc_id = ready_doc(service)
+    old = {"chunks": DATA["chunks"], "pages": [{k: v for k, v in p.items() if k != "images"} for p in DATA["pages"]]}
+    repo.write_chunks(doc_id, old)
+    assert service.page(doc_id, 0)["images"] == []
+    assert len(extracted) == 2
+    assert repo.read_chunks(doc_id) == DATA
 
 
 def test_content_is_cached_in_memory(service, repo, tmp_path):

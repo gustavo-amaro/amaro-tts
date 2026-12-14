@@ -11,7 +11,7 @@ from ..events import Publisher
 from .config import SynthesisConfig
 from .worker import Task
 
-LOOKAHEAD = 8  # chunks generated ahead of the cursor (~1.5 min of audio)
+LOOKAHEAD = 24  # chunks generated ahead of the cursor (~4.5 min of audio)
 URGENT_AHEAD = 2  # reader chunks that jump ahead of exports
 CACHE_LIMIT_BYTES = 2 * 1024**3
 CACHE_CHECK_EVERY = 20  # saves between cache-limit checks

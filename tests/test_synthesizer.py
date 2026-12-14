@@ -71,7 +71,7 @@ def test_load_and_generate(tmp_path):
 
 def test_tts_cli(tmp_path, monkeypatch, capsys):
     out = tmp_path / "saida.wav"
-    monkeypatch.setattr(sys, "argv", ["tts.py", "Texto", "-o", str(out), "--ref", "ref.wav", "--steps", "3"])
+    monkeypatch.setattr(sys, "argv", ["tts.py", "Texto", "-o", str(out), "--engine", "voxcpm", "--ref", "ref.wav", "--steps", "3"])
     runpy.run_path(str(ROOT / "tts.py"), run_name="__main__")
     model = FakeModel.instances[0]
     assert model.load_kwargs["device"] == "auto"

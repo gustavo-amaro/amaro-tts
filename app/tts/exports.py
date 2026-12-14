@@ -33,7 +33,10 @@ class ExportTask(Task):
 
 
 class ExportQueue:
-    def __init__(self, exports_dir: Path, config: SynthesisConfig, wakeup: threading.Condition, publish: Publisher):
+    def __init__(self, exports_dir: Path, config: SynthesisConfig, wakeup: threading.Condition, publish: Publisher,
+                 engine: str = "voxcpm", supports_style: bool = True):
+        self._engine = engine
+        self._supports_style = supports_style
         self._dir = exports_dir
         self._dir.mkdir(parents=True, exist_ok=True)
         self._config = config
@@ -60,6 +63,12 @@ class ExportQueue:
             job = json.loads(p.read_text(encoding="utf-8"))
             if job["status"] in ("queued", "running"):
                 parts = self._job_dir(job["id"]) / "parts"
+                if job.get("engine", "voxcpm") != self._engine:
+                    # another model: different voice and sample rate, so start the file over
+                    shutil.rmtree(parts, ignore_errors=True)
+                    parts.mkdir()
+                    job["engine"] = self._engine
+                    self._save(job)
                 done = 0
                 while (parts / f"{done}.wav").exists():
                     done += 1
@@ -74,8 +83,11 @@ class ExportQueue:
         voice = self._config.voice()
         if voice:  # freeze the current voice for this job
             shutil.copy(voice, folder / "voice.wav")
+            if voice.with_suffix(".txt").exists():
+                shutil.copy(voice.with_suffix(".txt"), folder / "voice.txt")
         job = {"id": job_id, "title": title, "created": time.time(), "status": "queued",
                "total": len(texts), "done": 0, "texts": texts, "paras": paras, "style": style,
+               "engine": self._engine,
                "settings": self._config.snapshot(), "voice": voice is not None, "duration": None, "error": None}
         with self._wakeup:
             self._save(job)
@@ -116,7 +128,7 @@ class ExportQueue:
             i = job["done"]
             voice = self._job_dir(job["id"]) / "voice.wav"
             text = job["texts"][i]
-            if job.get("style"):
+            if job.get("style") and self._supports_style:
                 text = f"({job['style']}){text}"
             return ExportTask(self, job["id"], i, text, job["settings"], voice if voice.exists() else None)
         return None

@@ -8,6 +8,7 @@ import pytest
 import soundfile as sf
 
 from app.tts.config import SynthesisConfig
+from app.tts.synthesizer import voxcpm_cache_key
 
 SR = 16000
 CHUNK_SECONDS = 0.1
@@ -15,6 +16,14 @@ CHUNK_SECONDS = 0.1
 
 class FakeSynth:
     """Model-free synthesizer: returns 0.1 s of audio and fails on texts containing "FALHA"."""
+
+    engine_id = "voxcpm"
+    name = "Fake"
+    supports_steps = True
+    supports_style = True
+
+    def cache_key(self, settings):
+        return voxcpm_cache_key(settings)
 
     def __init__(self, load_error: Exception | None = None):
         self.sample_rate = SR

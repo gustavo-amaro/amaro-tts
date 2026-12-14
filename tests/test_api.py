@@ -2,6 +2,7 @@
 import asyncio
 import json
 
+import pymupdf
 import pytest
 from fastapi.testclient import TestClient
 
@@ -54,7 +55,8 @@ def test_api_responses_keep_their_own_cache_policy(client):
 
 def test_status(client):
     assert client.get("/api/status").json() == {
-        "engine": "ready", "settings": {"steps": 6, "cfg": 2.0, "seed": 42}, "voice": False}
+        "engine": "ready", "model": "Fake", "supports": {"steps": True, "style": True},
+        "settings": {"steps": 6, "cfg": 2.0, "seed": 42}, "voice": False}
 
 
 def test_document_flow(client, doc_id):
@@ -96,6 +98,17 @@ def test_error_params_are_returned_for_interpolation(client):
     r = client.post("/api/exports", json={"text": "a" * 50_001})
     assert r.status_code == 400
     assert r.json()["code"] == "text_too_long" and r.json()["params"] == {"max": 50_000}
+
+
+def test_page_image(client):
+    pdf = pymupdf.open()
+    page = pdf.new_page()
+    page.insert_image(pymupdf.Rect(100, 100, 300, 300),
+                      pixmap=pymupdf.Pixmap(pymupdf.csRGB, pymupdf.IRect(0, 0, 10, 10)))
+    doc_id = client.post("/api/docs", files={"file": ("i.pdf", pdf.tobytes())}).json()["id"]
+    [image] = client.get(f"/api/docs/{doc_id}/pages/0").json()["images"]
+    r = client.get(image["src"])
+    assert r.headers["content-type"] == "image/png" and r.content.startswith(b"\x89PNG")
 
 
 def test_page_errors(client, doc_id, container, tmp_path):

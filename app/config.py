@@ -10,3 +10,5 @@ DOCS_DIR = DATA_DIR / "docs"
 EXPORTS_DIR = DATA_DIR / "exports"
 
 EXPORT_MAX_CHARS = 50_000
+# "higgs" (Higgs Audio v3) or "voxcpm" (VoxCPM2)
+ENGINE = os.environ.get("AMAROTTS_ENGINE") or "higgs"

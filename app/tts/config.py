@@ -3,21 +3,26 @@ import hashlib
 import io
 import json
 import threading
+from collections.abc import Callable
 from pathlib import Path
 
 import soundfile as sf
 
 from ..errors import InvalidInput
+from .synthesizer import voxcpm_cache_key
 
 DEFAULT_SETTINGS = {"steps": 6, "cfg": 2.0, "seed": 42}
 VOICE_MAX_SECONDS = 30
 
 
 class SynthesisConfig:
-    def __init__(self, data_dir: Path, wakeup: threading.Condition):
+    def __init__(self, data_dir: Path, wakeup: threading.Condition,
+                 engine_key: Callable[[dict], str] = voxcpm_cache_key):
         """`wakeup` is the lock shared with the worker; changes here alter what it should generate."""
         self.voice_path = data_dir / "voice.wav"
+        self._transcript_path = self.voice_path.with_suffix(".txt")  # optional transcript of the voice
         self._settings_path = data_dir / "settings.json"
+        self._engine_key = engine_key
         self._wakeup = wakeup
         self.settings = dict(DEFAULT_SETTINGS)
         if self._settings_path.exists():
@@ -27,12 +32,14 @@ class SynthesisConfig:
     def _hash_voice(self) -> str:
         if not self.voice_path.exists():
             return "novoice"
-        return hashlib.sha1(self.voice_path.read_bytes()).hexdigest()[:8]
+        content = self.voice_path.read_bytes()
+        if self._transcript_path.exists():
+            content += self._transcript_path.read_bytes()
+        return hashlib.sha1(content).hexdigest()[:8]
 
     def key(self) -> str:
         """Identifies the settings+voice combination; audio generated under another key is stale."""
-        s = self.settings
-        return f"s{s['steps']}_c{s['cfg']}_r{s['seed']}_{self._voice_hash}"
+        return f"{self._engine_key(self.settings)}_{self._voice_hash}"
 
     def snapshot(self) -> dict:
         return dict(self.settings)
@@ -54,11 +61,13 @@ class SynthesisConfig:
             wav, sr = sf.read(io.BytesIO(content), always_2d=True)
         except Exception:
             raise InvalidInput("audio_unsupported", "unsupported audio format (use wav, flac, ogg or mp3)")
+        self._transcript_path.unlink(missing_ok=True)  # belonged to the previous voice
         sf.write(self.voice_path, wav.mean(axis=1)[: sr * VOICE_MAX_SECONDS], sr)  # mono
         self._voice_changed()
 
     def delete_voice(self):
         self.voice_path.unlink(missing_ok=True)
+        self._transcript_path.unlink(missing_ok=True)
         self._voice_changed()
 
     def _voice_changed(self):

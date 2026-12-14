@@ -11,4 +11,4 @@ filterwarnings = [
 [tool.coverage.run]
 branch = true
 source = ["."]
-omit = ["tests/*", ".venv/*"]
+omit = ["tests/*", ".venv/*", ".venv-win/*", ".py-linux/*", "app/tts/higgs/runtime.py"]

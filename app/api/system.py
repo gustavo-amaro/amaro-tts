@@ -16,7 +16,9 @@ def create_router(c: Container) -> APIRouter:
 
     @router.get("/status")
     def status():
-        return {"engine": c.worker.status, "settings": c.synthesis.settings, "voice": c.synthesis.has_voice()}
+        return {"engine": c.worker.status, "model": c.synthesizer.name,
+                "supports": {"steps": c.synthesizer.supports_steps, "style": c.synthesizer.supports_style},
+                "settings": c.synthesis.settings, "voice": c.synthesis.has_voice()}
 
     @router.post("/settings")
     def update_settings(body: Settings):

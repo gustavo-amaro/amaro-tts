@@ -5,3 +5,4 @@ __pycache__/
 data/
 .coverage
 .pytest_cache/
+.py-linux/

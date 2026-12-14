@@ -2,8 +2,9 @@
 
 A local, self-hosted web app that turns PDFs into speech. Upload a document, pick a page and
 listen: audio is generated just ahead of where you are reading. Synthesis runs on
-[VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), patched to run on Intel Arc GPUs (XPU),
-with a CPU fallback.
+[Higgs Audio v3](https://huggingface.co/bosonai/higgs-tts-3-4b) by default, or on
+[VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), both on Intel Arc GPUs (XPU) with a CPU
+fallback. See [TTS engines](#tts-engines).
 
 ![Reading a PDF aloud: the current chunk is highlighted and the player shows the buffer ahead](docs/screenshots/reader.png)
 
@@ -22,7 +23,7 @@ jump to it; use space / ← / → to control playback.
 - **PDF read-aloud**: extracts text with PyMuPDF and cleans it up by removing repeated
   headers, footers and page numbers, fixing ligatures, rejoining hyphenated words and
   rebuilding paragraphs.
-- **Lookahead synthesis**: generates the next 8 chunks after the cursor (~1.5 min of audio)
+- **Lookahead synthesis**: generates the next 24 chunks after the cursor (~4.5 min of audio)
   and keeps them in a disk cache (2 GB cap).
 - **Voice cloning**: upload a short reference clip (wav, flac, ogg or mp3, trimmed to 30 s
   and converted to mono) and every new audio uses that voice.
@@ -31,21 +32,42 @@ jump to it; use space / ← / → to control playback.
 - **Priority scheduling**: one GPU worker thread serves both reading and exports, and
   reading always goes first.
 - **Live updates** sent to the browser over Server-Sent Events.
-- **Adjustable synthesis**: diffusion steps, CFG value and seed (defaults: 6 / 2.0 / 42).
-  Changing settings or the voice invalidates cached audio automatically.
+- **Adjustable synthesis**: seed (default 42) and, on VoxCPM2, diffusion steps and CFG value
+  (defaults: 6 / 2.0). Changing the engine, the settings or the voice invalidates cached audio.
 - **CLI**: `tts.py` synthesizes a single text straight to a WAV file.
 - **100% test coverage** with pytest.
+
+## TTS engines
+
+| Engine | Select with | Notes |
+| --- | --- | --- |
+| Higgs Audio v3 (default) | `AMAROTTS_ENGINE=higgs` | ~8 GB of VRAM, 24 kHz. About 2.2x slower than real time on an Arc B580, so reading aloud pauses between chunks. No quality or style controls. |
+| VoxCPM2 | `AMAROTTS_ENGINE=voxcpm` | Faster, 48 kHz. Has the quality and style controls. |
+
+```powershell
+$env:AMAROTTS_ENGINE = "voxcpm"; .\run.cmd
+```
+
+The Higgs weights are read from `HIGGS_MODEL`, else from `C:/modelos/higgs-tts-3-4b`, else from
+`modelos/higgs-tts-3-4b` three folders above the project (shared by Windows and Linux on a dual boot),
+else they are downloaded from Hugging Face (~9 GB). For better voice cloning, put the exact transcript of the
+reference voice in `data/voice.txt`; uploading or removing the voice deletes that file.
+
+**Licence:** the Higgs weights are for research / non-commercial use. Monetized content falls under
+Boson AI's "Creator Use Grant", which requires the credit "Boson AI's Higgs Audio". The runtime in
+`app/tts/higgs/` comes from
+[Higgs_v3-TTS-ComfyUI](https://github.com/Saganaki22/Higgs_v3-TTS-ComfyUI) (MIT).
 
 ## Requirements
 
 - Python 3.10+
 - An Intel Arc GPU with a PyTorch build that has XPU support (optional; it falls back to the CPU,
   which is much slower)
-- Python packages: `voxcpm`, `torch`, `fastapi`, `uvicorn`, `python-multipart`, `pymupdf`,
+- Python packages: `voxcpm`, `torch`, `torchaudio`, `transformers` 5+, `safetensors`, `tokenizers`, `huggingface_hub`, `fastapi`, `uvicorn`, `python-multipart`, `pymupdf`,
   `soundfile`, `numpy`
 - libsndfile 1.1+ (needed for MP3 encoding through `soundfile`)
 
-The VoxCPM2 model (`openbmb/VoxCPM2`) is downloaded from Hugging Face the first time you run it.
+Models are downloaded from Hugging Face the first time you use them.
 
 ## Setup
 
@@ -95,8 +117,8 @@ Synthesize a single text from the command line:
 .venv/bin/python tts.py "Hello world" --ref my_voice.wav -o clone.wav
 ```
 
-CLI options: `--ref`, `--prompt-wav` / `--prompt-text` (for "ultimate" cloning), `--cfg`,
-`--steps`, `--seed`, `--device` (`auto` / `xpu` / `cpu`).
+CLI options: `--engine` (`higgs` / `voxcpm`), `--ref`, `--prompt-wav` / `--prompt-text` (for "ultimate" cloning), `--cfg`,
+`--steps` (those four are VoxCPM2 only), `--seed`, `--device` (`auto` / `xpu` / `cpu`).
 
 ## API
 

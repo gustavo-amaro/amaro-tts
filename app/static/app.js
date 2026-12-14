@@ -44,7 +44,9 @@ function setEngine(status) {
   state.engine = status;
   const el = $("engine-status");
   el.className = "engine " + status;
-  el.querySelector("span").textContent = ["loading", "ready", "error"].includes(status) ? t(`engine.${status}`) : status;
+  el.querySelector("span").textContent = ["loading", "ready", "error"].includes(status)
+    ? t(`engine.${status}`, { model: state.model })
+    : status;
 }
 
 function renderVoice(hasVoice) {
@@ -54,7 +56,12 @@ function renderVoice(hasVoice) {
 
 async function refreshStatus() {
   const s = await api("/api/status");
+  state.model = s.model;
+  state.supports = s.supports;
   setEngine(s.engine);
+  // hide the controls the current model ignores
+  $$(".quality").forEach((el) => { el.closest("label").hidden = !s.supports.steps; });
+  $("tts-style").hidden = !s.supports.style;
   state.settings = s.settings;
   state.voice = s.voice;
   $$(".quality").forEach((el) => { el.value = String(s.settings.steps); });
@@ -152,7 +159,9 @@ async function openDoc(docId) {
   $("page-total").textContent = meta.pages;
   $("page-input").max = meta.pages;
   if (!meta.chunks) {
-    pageMessage(t("doc.noText"));
+    // no text to read aloud, but the pages may still have images
+    setStatus(t("doc.noText"));
+    await renderPage(0);
     return;
   }
   await goTo(meta.progress || 0, false);
@@ -197,13 +206,28 @@ async function renderPage(n) {
   $("page-input").value = n + 1;
   const root = $("page");
   root.innerHTML = "";
-  if (!p.chunks.length) {
+  if (!p.chunks.length && !p.images.length) {
     pageMessage(t("doc.emptyPage"));
     return;
   }
   let pos = 0;
+  let next = 0; // next image to place
+  // appends the plain text up to `end`, with the images anchored in that stretch
+  const fill = (end) => {
+    for (; next < p.images.length && p.images[next].at <= end; next++) {
+      const { at, src, width } = p.images[next];
+      if (at > pos) { root.append(p.text.slice(pos, at)); pos = at; }
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = t("doc.imageAlt");
+      img.style.width = `${100 * width}%`;
+      img.onload = () => { if (+spanOf(state.cur)?.dataset.id === state.cur) scrollToCurrent(); };
+      root.append(img);
+    }
+    if (end > pos) root.append(p.text.slice(pos, end));
+  };
   for (const c of p.chunks) {
-    if (c.start > pos) root.append(p.text.slice(pos, c.start));
+    fill(c.start);
     const span = document.createElement("span");
     span.className = "chunk";
     span.dataset.id = c.id;
@@ -211,7 +235,7 @@ async function renderPage(n) {
     root.append(span);
     pos = c.end;
   }
-  if (pos < p.text.length) root.append(p.text.slice(pos));
+  fill(p.text.length);
   decorate();
   // preload the next page so turning it is instant
   if (n + 1 < state.meta.pages) loadPage(n + 1).catch(() => {});
@@ -239,6 +263,7 @@ function scrollToCurrent() {
 // move the cursor to chunk `id`; if `play`, start playing
 async function goTo(id, play = state.playing) {
   id = Math.max(0, Math.min(id, state.meta.chunks - 1));
+  if (!state.meta.chunks) return;
   state.cur = id;
   const page = pageOf(id);
   if (page !== state.page) await renderPage(page);
@@ -322,8 +347,10 @@ function stop() {
 }
 
 function togglePlay() {
-  if (!state.meta) return;
+  if (!state.meta || !state.meta.chunks) return;
   if (state.playing) return pause();
+  // the view may be on a textless page: bring it back to what will be read
+  if (pageOf(state.cur) !== state.page) return goTo(state.cur, true);
   const p = players[active];
   // resume from the paused position if the same chunk is still loaded
   if (p.src && p.src.endsWith(`/audio/${state.cur}`) && !p.ended && p.currentTime > 0) {
@@ -385,7 +412,11 @@ function updateProgress() {
 function goToPage(n) {
   if (!state.meta) return;
   n = Math.max(0, Math.min(n, state.meta.pages - 1));
-  goTo(state.meta.page_first[n]);
+  const { page_first: first, chunks } = state.meta;
+  if ((first[n + 1] ?? chunks) > first[n]) return goTo(first[n]);
+  // a page without text has no chunk to move the cursor to: just show it
+  pause();
+  renderPage(n);
 }
 
 // ---------------- UI events ----------------
@@ -452,7 +483,9 @@ function updateEstimate() {
   $("tts-count").textContent = t("tts.chars", { count: n });
   if (!n) { $("tts-estimate").textContent = ""; return; }
   const audio = n / CHARS_PER_SEC;
-  const rtf = state.settings && state.settings.steps >= 10 ? 1.1 : 0.8;
+  // seconds of generation per second of audio, measured on an Arc B580
+  let rtf = state.settings && state.settings.steps >= 10 ? 1.1 : 0.8;
+  if (state.supports && !state.supports.steps) rtf = 2.2;
   $("tts-estimate").textContent = t("tts.estimate", { audio: fmtTime(audio), generate: fmtTime(audio * rtf) });
 }
 

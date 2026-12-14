@@ -68,9 +68,38 @@ def test_build_document_offsets_match_page_text(tmp_path):
     assert pages[2]["first"] == pages[2]["last"] == 2
 
 
+def test_images_are_extracted_placed_and_rendered(tmp_path):
+    def png(shade):
+        pix = pdf.fitz.Pixmap(pdf.fitz.csRGB, pdf.fitz.IRect(0, 0, 10, 10))
+        pix.clear_with(shade)
+        return pix.tobytes("png")
+
+    doc = pdf.fitz.open()
+    for i in range(4):
+        page = doc.new_page()
+        page.insert_image(pdf.fitz.Rect(20, 20, 80, 80), stream=png(10))  # logo repeated on every page
+        page.insert_image(page.rect, stream=png(200), keep_proportion=False)  # background or full-page art
+        if i == 0:
+            page.insert_text((72, 100), "Antes da figura.")
+            page.insert_image(pdf.fitz.Rect(100, 200, 300, 300), stream=png(90), keep_proportion=False)
+            page.insert_image(pdf.fitz.Rect(400, 200, 410, 210), stream=png(50))  # icon
+            page.insert_text((72, 400), "Depois da figura.")
+        elif i < 3:
+            page.insert_text((72, 100), f"Página {i} sem figura.")
+    path = tmp_path / "doc.pdf"
+    path.write_bytes(doc.tobytes())
+    first, second, _, last = pdf.build_document(str(path))["pages"]
+    [image] = first["images"]
+    assert image["box"] == [100, 200, 300, 300] and image["at"] == first["text"].index("Depois")
+    assert second["images"] == []
+    assert len(last["images"]) == 1  # without text, the full-page image is the content
+    assert pdf.render_image(str(path), 0, image["box"]).startswith(b"\x89PNG")
+
+
 def test_build_document_trims_whitespace_at_chunk_edges(monkeypatch):
     para = "x" * 340 + "  " + "y" * 100  # cutting at a space leaves wide whitespace at the start
     monkeypatch.setattr(pdf, "extract_blocks", lambda path, progress=None: [[para]])
+    monkeypatch.setattr(pdf, "extract_images", lambda path: [[]])
     chunks = pdf.build_document("ignorado")["chunks"]
     assert [c["text"] for c in chunks] == ["x" * 340, "y" * 100]
     assert chunks[1]["start"] == 342

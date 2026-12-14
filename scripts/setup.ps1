@@ -19,7 +19,7 @@ if (-not (Test-Path $py)) {
 uv pip install --python $py torch torchaudio --index-url https://download.pytorch.org/whl/xpu
 if ($LASTEXITCODE) { throw "failed to install PyTorch XPU" }
 
-uv pip install --python $py voxcpm fastapi uvicorn python-multipart pymupdf soundfile numpy -r requirements-dev.txt
+uv pip install --python $py voxcpm transformers safetensors tokenizers huggingface_hub fastapi uvicorn python-multipart pymupdf soundfile numpy -r requirements-dev.txt
 if ($LASTEXITCODE) { throw "failed to install dependencies" }
 
 & $py -c "import torch; print('torch', torch.__version__, '| XPU available:', torch.xpu.is_available())"

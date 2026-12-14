@@ -66,6 +66,7 @@ button, select, input { font: inherit; color: inherit; }
   background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 40px 48px;
   font-family: var(--serif); font-size: 19px; line-height: 1.75; white-space: pre-wrap; min-height: 50vh;
 }
+.page img { display: block; max-width: 100%; height: auto; margin: 0 auto; border-radius: 6px; }
 .page .empty { color: var(--muted); font-style: italic; }
 .chunk { cursor: pointer; border-radius: 4px; transition: background .25s; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .chunk:hover { background: var(--ready); }

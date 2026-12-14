@@ -32,6 +32,11 @@ def create_router(c: Container) -> APIRouter:
     def get_page(doc_id: str, n: int):
         return c.documents.page(doc_id, n)
 
+    @router.get("/{doc_id}/pages/{n}/images/{k}")
+    def get_image(doc_id: str, n: int, k: int):
+        return Response(c.documents.image(doc_id, n, k), media_type="image/png",
+                        headers={"Cache-Control": "private, max-age=3600"})
+
     @router.post("/{doc_id}/cursor")
     def set_cursor(doc_id: str, body: Cursor):
         return c.documents.set_cursor(doc_id, body.chunk)

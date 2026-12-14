@@ -8,7 +8,7 @@
   },
   "engine": {
     "loading": "Loading model…",
-    "ready": "VoxCPM2 ready",
+    "ready": "{model} ready",
     "error": "Failed to load model"
   },
   "home": {
@@ -29,6 +29,7 @@
     },
     "extracting": "Extracting text from the PDF…",
     "readFailed": "Could not read the PDF: {error}",
+    "imageAlt": "Image from the PDF",
     "noText": "No text found (scanned PDF? it would need OCR).",
     "emptyPage": "This page has no text."
   },
@@ -98,6 +99,7 @@
     "doc_not_found": "Document not found.",
     "doc_processing": "The document is still being processed.",
     "page_not_found": "This page does not exist.",
+    "image_not_found": "This image does not exist.",
     "text_empty": "The text is empty.",
     "text_too_long": "The text is too long (max. {max} characters).",
     "text_unreadable": "No readable text.",
